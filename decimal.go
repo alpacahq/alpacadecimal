@@ -1013,7 +1013,8 @@ func (d Decimal) Tan() Decimal {
 // Truncate truncates off digits from the number, without rounding.
 func (d Decimal) Truncate(precision int32) Decimal {
 	if d.fallback == nil {
-		if precision >= 12 {
+		// Like shopspring/decimal, a negative precision leaves the value unchanged.
+		if precision >= 12 || precision < 0 {
 			return d
 		}
 		s := pow10Table[12-precision]
