@@ -1342,3 +1342,58 @@ func TestSpecialAPIs(t *testing.T) {
 	require.Equal(t, int64(123), y.CoefficientInt64())
 	require.Equal(t, 3, y.NumDigits())
 }
+
+func TestParseDecimalPoint(t *testing.T) {
+	// every way in: NewFromString, JSON, text, and both types a SQL driver can hand to Scan
+	parsers := map[string]func(s string) (alpacadecimal.Decimal, error){
+		"NewFromString": alpacadecimal.NewFromString,
+		"UnmarshalJSON": func(s string) (d alpacadecimal.Decimal, err error) {
+			err = d.UnmarshalJSON([]byte(`"` + s + `"`))
+			return d, err
+		},
+		"UnmarshalText": func(s string) (d alpacadecimal.Decimal, err error) {
+			err = d.UnmarshalText([]byte(s))
+			return d, err
+		},
+		"Scan string": func(s string) (d alpacadecimal.Decimal, err error) {
+			err = d.Scan(s)
+			return d, err
+		},
+		"Scan bytes": func(s string) (d alpacadecimal.Decimal, err error) {
+			err = d.Scan([]byte(s))
+			return d, err
+		},
+	}
+
+	for name, parse := range parsers {
+		t.Run(name, func(t *testing.T) {
+			for _, s := range []string{
+				"12.500.000", "-12.500.000", "1.000.00", "1.2.0", "1.2.", "0.0.0", "1..", "..", ".", "-.", "+.",
+			} {
+				_, err := decimal.NewFromString(s)
+				require.Error(t, err, "decimal.Decimal accepts %q", s)
+
+				d, err := parse(s)
+				require.Error(t, err, "%q was read as %s", s, d)
+			}
+
+			for _, s := range []string{
+				"5.", "-5.", "+5.", ".5", "-.5", ".0", "-.0", "0.", "100.", "100.00", "12500.000", "9223371.999999999999",
+			} {
+				want, err := decimal.NewFromString(s)
+				require.NoError(t, err)
+
+				d, err := parse(s)
+				require.NoError(t, err, s)
+				require.Equal(t, want.String(), d.String(), s)
+			}
+
+			// malformed zeros are refused above, valid ones must stay optimized
+			for _, s := range []string{".0", ".00", "0.0"} {
+				d, err := parse(s)
+				require.NoError(t, err, s)
+				require.True(t, d.IsOptimized(), s)
+			}
+		})
+	}
+}

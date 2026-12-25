@@ -1215,14 +1215,20 @@ func parseFixed[T string | []byte](v T) (int64, bool) {
 				for len(v) > 0 && v[len(v)-1] == '0' {
 					v = v[:len(v)-1]
 				}
+				if len(v) == 1 {
+					// only zeros after the point, e.g. ".0"
+					return 0, true
+				}
 				break
 			}
 		}
 	}
 
 	// remove trailing '.' if any
+	pointRemoved := false
 	if len(v) > 1 && v[len(v)-1] == '.' {
 		v = v[:len(v)-1]
+		pointRemoved = true
 	}
 
 	negative := false
@@ -1251,6 +1257,10 @@ func parseFixed[T string | []byte](v T) (int64, bool) {
 				return 0, false
 			}
 		} else if c == '.' {
+			if pointRemoved || len(v) == 1 {
+				// second '.', or '.' without any digits
+				return 0, false
+			}
 			// handle fractional part
 			s := v[i+1:]
 			if len(s) > 12 {
